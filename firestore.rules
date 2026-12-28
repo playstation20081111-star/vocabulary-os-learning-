@@ -1,0 +1,184 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Boot-time connectivity ping (matches error-handling-and-sdk.md testConnection)
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'provider', 'uiLanguage', 'theme', 'accent',
+          'dailyGoalReviews', 'hapticsEnabled', 'soundEnabled', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'provider', 'uiLanguage', 'theme', 'accent',
+          'dailyGoalReviews', 'hapticsEnabled', 'soundEnabled', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && (!data.keys().hasAny(['email']) || data.email == null || (data.email is string && data.email.size() <= 160))
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.provider in ['email', 'google', 'apple']
+        && data.uiLanguage in ['ru', 'uk', 'en']
+        && data.theme in ['light', 'dark']
+        && data.accent in ['en-GB', 'en-US']
+        && data.dailyGoalReviews is number && data.dailyGoalReviews >= 5 && data.dailyGoalReviews <= 200
+        && data.hapticsEnabled is bool
+        && data.soundEnabled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProgressState(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'xp', 'completedUnitIds', 'completedStoryIds',
+          'unitMastery', 'dailyActivity', 'examAttempts', 'profile', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'xp', 'completedUnitIds', 'completedStoryIds',
+          'unitMastery', 'dailyActivity', 'examAttempts', 'profile', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.xp is number && data.xp >= 0 && data.xp <= 10000000
+        && data.completedUnitIds is list && data.completedUnitIds.size() <= 500
+        && (data.completedUnitIds.size() == 0 || (data.completedUnitIds[0] is string && data.completedUnitIds[0].size() <= 128))
+        && data.completedStoryIds is list && data.completedStoryIds.size() <= 500
+        && (data.completedStoryIds.size() == 0 || (data.completedStoryIds[0] is string && data.completedStoryIds[0].size() <= 128))
+        && data.unitMastery is map
+        && data.dailyActivity is map
+        && data.examAttempts is list && data.examAttempts.size() <= 100
+        && (data.examAttempts.size() == 0 || data.examAttempts[0] is map)
+        && data.profile is map
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVocabEntry(data, userId, entryId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'english', 'translationRu', 'translationUk', 'ipa',
+          'kind', 'pos', 'cefr', 'status', 'exampleEn', 'isFavorite', 'source',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'english', 'translationRu', 'translationUk', 'ipa',
+          'kind', 'pos', 'cefr', 'status', 'exampleEn', 'exampleRu', 'exampleUk',
+          'isFavorite', 'source', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == entryId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId
+        && data.english is string && data.english.size() >= 1 && data.english.size() <= 240
+        && data.translationRu is string && data.translationRu.size() <= 400
+        && data.translationUk is string && data.translationUk.size() <= 400
+        && data.ipa is string && data.ipa.size() <= 120
+        && data.kind in ['word', 'phrasal_verb', 'idiom', 'sentence', 'collocation']
+        && data.pos in ['noun', 'verb', 'adjective', 'adverb', 'preposition', 'phrase', 'other']
+        && data.cefr in ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
+        && data.status in ['new', 'learning', 'review', 'mastered']
+        && data.exampleEn is string && data.exampleEn.size() <= 500
+        && (!data.keys().hasAny(['exampleRu']) || (data.exampleRu is string && data.exampleRu.size() <= 500))
+        && (!data.keys().hasAny(['exampleUk']) || (data.exampleUk is string && data.exampleUk.size() <= 500))
+        && data.isFavorite is bool
+        && data.source in ['seed', 'user', 'import']
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      // PII isolated strictly to owner
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'provider', 'uiLanguage', 'theme', 'accent',
+          'dailyGoalReviews', 'hapticsEnabled', 'soundEnabled', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /progress/{stateId} {
+        allow get: if isValidId(userId) && isValidId(stateId) && stateId == 'state' && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && isValidId(stateId)
+          && stateId == 'state'
+          && isOwner(userId)
+          && isValidProgressState(incoming(), userId)
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId)
+          && isValidId(stateId)
+          && stateId == 'state'
+          && isOwner(userId)
+          && isValidProgressState(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'xp', 'completedUnitIds', 'completedStoryIds',
+            'unitMastery', 'dailyActivity', 'examAttempts', 'profile', 'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow delete: if isValidId(userId) && isValidId(stateId) && isOwner(userId);
+      }
+
+      match /vocab/{entryId} {
+        allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(entryId)
+          && isOwner(userId)
+          && isValidVocabEntry(incoming(), userId, entryId)
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId)
+          && isValidId(entryId)
+          && isOwner(userId)
+          && isValidVocabEntry(incoming(), userId, entryId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'english', 'translationRu', 'translationUk', 'ipa', 'kind', 'pos', 'cefr',
+            'status', 'exampleEn', 'exampleRu', 'exampleUk', 'isFavorite', 'source', 'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow delete: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "AURA ENGLISH",
+  "description": "AURA ENGLISH — modern trilingual (RU / UK / EN) vocabulary & NMT learning workspace with liquid glass interface and tactile feedback.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

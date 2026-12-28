@@ -1,0 +1,118 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated user account and app preferences",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "provider": { "type": "string", "enum": ["email", "google", "apple"] },
+        "uiLanguage": { "type": "string", "enum": ["ru", "uk", "en"] },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "accent": { "type": "string", "enum": ["en-GB", "en-US"] },
+        "dailyGoalReviews": { "type": "number" },
+        "hapticsEnabled": { "type": "boolean" },
+        "soundEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "provider",
+        "uiLanguage",
+        "theme",
+        "accent",
+        "dailyGoalReviews",
+        "hapticsEnabled",
+        "soundEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProgressState": {
+      "title": "UserProgressState",
+      "description": "Cloud-synced learning progress, XP, daily activity, onboarding plan, and exam history",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "xp": { "type": "number" },
+        "completedUnitIds": { "type": "array" },
+        "completedStoryIds": { "type": "array" },
+        "unitMastery": { "type": "object" },
+        "dailyActivity": { "type": "object" },
+        "examAttempts": { "type": "array" },
+        "profile": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "xp",
+        "completedUnitIds",
+        "completedStoryIds",
+        "unitMastery",
+        "dailyActivity",
+        "examAttempts",
+        "profile",
+        "updatedAt"
+      ]
+    },
+    "UserVocabEntry": {
+      "title": "UserVocabEntry",
+      "description": "User personal or imported vocabulary entry with SRS status and translations",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "english": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "translationRu": { "type": "string", "maxLength": 400 },
+        "translationUk": { "type": "string", "maxLength": 400 },
+        "ipa": { "type": "string", "maxLength": 120 },
+        "kind": { "type": "string", "enum": ["word", "phrasal_verb", "idiom", "sentence", "collocation"] },
+        "pos": { "type": "string", "enum": ["noun", "verb", "adjective", "adverb", "preposition", "phrase", "other"] },
+        "cefr": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "status": { "type": "string", "enum": ["new", "learning", "review", "mastered"] },
+        "exampleEn": { "type": "string", "maxLength": 500 },
+        "exampleRu": { "type": "string", "maxLength": 500 },
+        "exampleUk": { "type": "string", "maxLength": 500 },
+        "isFavorite": { "type": "boolean" },
+        "source": { "type": "string", "enum": ["seed", "user", "import"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "english",
+        "translationRu",
+        "translationUk",
+        "ipa",
+        "kind",
+        "pos",
+        "cefr",
+        "status",
+        "exampleEn",
+        "isFavorite",
+        "source",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account document holding identity metadata and app preferences"
+    },
+    "/users/{userId}/progress/{stateId}": {
+      "schema": { "$ref": "#/entities/UserProgressState" },
+      "description": "User progress snapshot (document id: state)"
+    },
+    "/users/{userId}/vocab/{entryId}": {
+      "schema": { "$ref": "#/entities/UserVocabEntry" },
+      "description": "User personal & imported dictionary entries"
+    }
+  }
+}
